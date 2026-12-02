@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-22.04
     container: node:24-bookworm
     timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +64,7 @@ jobs:
           set -euo pipefail
           mkdir -p kernel/prebuilt/linux-x64
           cp -f memo-kernel.linux-x64-gnu.node kernel/prebuilt/linux-x64/
+          cp -f memo-kernel.linux-x64-gnu.node kernel/
           node -e "const m=require('./kernel/index.js'); const i=new m.VexusIndex(4,8); console.log('exports=' + Object.keys(m).join(','))"
 
       - name: 备 DSH 类型并预编 lib
@@ -70,7 +74,18 @@ jobs:
           set -euo pipefail
           mkdir -p types-src && cd types-src
           npm init -y >/dev/null
-          npm install @deepseek-ai/dsh@0.2.2-rc.5 --no-audit --no-fund --loglevel=error
+          npm install \
+            @deepseek-ai/dsh@0.2.2-rc.5 \
+            @deepseek-ai/dsh-tools@0.2.2-rc.5 \
+            @deepseek-ai/dsh-llm@0.2.2-rc.5 \
+            @deepseek-ai/dsh-system-prompt@0.2.2-rc.5 \
+            @deepseek-ai/cordis@4.1.0 \
+            @deepseek-ai/cosmokit@1.9.0 \
+            @deepseek-ai/schemastery@3.19.0 \
+            @types/node@24 \
+            undici@8.10.2 \
+            @standard-schema/spec \
+            --no-audit --no-fund --loglevel=error
           test -d node_modules/@deepseek-ai/dsh-tools
           cd ..
           node scripts/setup.mjs --no-kernel
