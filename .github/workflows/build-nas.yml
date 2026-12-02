@@ -1,0 +1,109 @@
+name: build-nas-linux-x64
+
+# 目标：产出可直接丢进 fnOS「Harness」应用里那套 DSH（0.2.2-rc.5）的插件包。
+# 三个硬约束（改 workflow 前先看这里）：
+#   1. 构建容器必须是 Debian 12（glibc 2.36），与 NAS 一致；ubuntu runner 只用来跑容器。
+#   2. 内核必须钉 x86-64 基线（SSE2）：NAS 是 Celeron J3160，无 avx/avx2/fma/f16c。
+#      编完用 objdump 扫 AVX 助记符，命中即让 job 失败。
+#   3. lib/ 要预编进包（NAS 上没有 tsc），kernel 落 kernel/prebuilt/linux-x64/，
+#      这样目标机 setup.mjs 没 cargo 也能认领。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'nas-*'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    container: node:24-bookworm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 系统依赖
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential curl ca-certificates git binutils xz-utils
+
+      - name: Rust 工具链
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: 编内核（SSE2 基线 / 显式禁 AVX）
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64 -C target-feature=-avx,-avx2,-fma,-f16c,-avx512f,-avx512vl,-avx512bw,-avx512dq"
+          CFLAGS: "-O3 -march=x86-64 -mno-avx -mno-avx2 -mno-fma -mno-f16c"
+          CXXFLAGS: "-O3 -march=x86-64 -mno-avx -mno-avx2 -mno-fma -mno-f16c"
+        run: |
+          set -euo pipefail
+          cd kernel
+          cargo build --release
+          cp -f target/release/libmemo_kernel.so ../memo-kernel.linux-x64-gnu.node
+          ls -lh ../memo-kernel.linux-x64-gnu.node
+
+      - name: 反 AVX 扫描（硬门禁）
+        run: |
+          set -euo pipefail
+          HIT=$(objdump -d memo-kernel.linux-x64-gnu.node \
+            | grep -Eo '\bv(addps|addpd|mulps|movups|movupd|movdqu|fmadd[0-9]*|fmsub[0-9]*|broadcast[sf][0-9]*|zeroupper|insertf128|extractf128|permilps|vbroadcast)' \
+            | sort -u | tr '\n' ' ' || true)
+          if [ -n "$HIT" ]; then
+            echo "::error::发现 AVX 指令：$HIT —— NAS(J3160) 会 SIGILL，构建作废"
+            exit 1
+          fi
+          echo "未发现 AVX 指令，基线检查通过"
+
+      - name: 内核装载冒烟
+        run: |
+          set -euo pipefail
+          mkdir -p kernel/prebuilt/linux-x64
+          cp -f memo-kernel.linux-x64-gnu.node kernel/prebuilt/linux-x64/
+          node -e "const m=require('./kernel/index.js'); const i=new m.VexusIndex(4,8); console.log('exports=' + Object.keys(m).join(','))"
+
+      - name: 备 DSH 类型并预编 lib
+        env:
+          DSH_INSTALL_DIR: ${{ github.workspace }}/types-src/node_modules
+        run: |
+          set -euo pipefail
+          mkdir -p types-src && cd types-src
+          npm init -y >/dev/null
+          npm install @deepseek-ai/dsh@0.2.2-rc.5 --no-audit --no-fund --loglevel=error
+          test -d node_modules/@deepseek-ai/dsh-tools
+          cd ..
+          node scripts/setup.mjs --no-kernel
+
+      - name: 组装并打包
+        run: |
+          set -euo pipefail
+          PKG=dsh-memo-river
+          rm -rf "$PKG" && mkdir -p "$PKG"
+          cp -r bundle kernel lib scripts src package.json package-lock.json tsconfig.json README.md DESIGN.md AGENTS.md "$PKG"/
+          rm -rf "$PKG/kernel/target" "$PKG/kernel/prebuilt/win32-x64"
+          # 包里必须有的三样
+          test -f "$PKG/lib/index.js"
+          test -f "$PKG/kernel/prebuilt/linux-x64/memo-kernel.linux-x64-gnu.node"
+          test -f "$PKG/bundle/cordis.patch.yml"
+          echo "0.2.2-rc.5 / $(date -u +%Y-%m-%dT%H:%M:%SZ) / glibc $(ldd --version | head -1 | awk '{print $NF}')" > "$PKG/BUILD-INFO.txt"
+          sha256sum "$PKG/kernel/prebuilt/linux-x64/"*.node >> "$PKG/BUILD-INFO.txt"
+          tar -czf dsh-memo-river-nas-linux-x64.tar.gz "$PKG"
+          sha256sum dsh-memo-river-nas-linux-x64.tar.gz | tee dsh-memo-river-nas-linux-x64.tar.gz.sha256
+          ls -lh dsh-memo-river-nas-linux-x64.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsh-memo-river-nas-linux-x64
+          path: |
+            dsh-memo-river-nas-linux-x64.tar.gz
+            dsh-memo-river-nas-linux-x64.tar.gz.sha256
+
+      - name: 发布 Release（打 tag 时）
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dsh-memo-river-nas-linux-x64.tar.gz dsh-memo-river-nas-linux-x64.tar.gz.sha256 \
+            --title "${GITHUB_REF_NAME}" --notes "自动构建：${{ github.sha }}"

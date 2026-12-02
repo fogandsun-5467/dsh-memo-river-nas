@@ -1,0 +1,42 @@
+.deps/
+node_modules/
+lib/
+*.tsbuildinfo
+*.tgz
+.selftest/
+
+# kernel/（vexus-lite 复刻子项目）构建产物
+kernel/target/
+kernel/*.node
+kernel/tools/diff-report/
+
+# 证据/工作副本（体积大、可复跑重建；只跟踪其中的文本读数）
+.scratch/backup-*/
+.scratch/tmp/
+.scratch/anchor-probe/
+.scratch/morph-probe/
+.scratch/retag/
+.scratch/corpus-governance-0926/neg/*/
+.scratch/corpus-governance-0926/snap/
+.scratch/plan-design/
+.scratch/genprompt-dry/
+.scratch/tagvec/
+.scratch/corpus-governance-0926/07-sandbox-residue.txt
+.scratch/corpus-governance-0926/05-dry-run.log
+.scratch/head-baseline/
+.scratch/t02-baseline/
+.scratch/corpus-governance-0926/07-after-samples-suite*.log
+.scratch/corpus-governance-0926/02-baseline-suite.log
+.scratch/whale-fix/
+
+# 验收快照重录产物（人工核对后贴回 acceptance.mjs，本身不入库）
+scripts/acceptance-snapshot-classroom.generated.json
+# 本地嵌入服务的 Python 字节码缓存
+__pycache__/
+
+# NAS 构建产物
+types-src/
+.deps/
+kernel/target/
+dsh-memo-river/
+dsh-memo-river-nas-linux-x64.tar.gz
