@@ -90,9 +90,13 @@ jobs:
         run: |
           set -euo pipefail
           PKG=dsh-memo-river
+          # setup.mjs 的 npm 会把 @deepseek-ai/dsh 写进 dependencies；必须还原成上游清单，
+          # 否则 profile 安装会额外拉一整套 DSH。
+          git checkout -- package.json package-lock.json
           rm -rf "$PKG" && mkdir -p "$PKG"
           cp -r bundle kernel lib scripts src package.json package-lock.json tsconfig.json README.md DESIGN.md AGENTS.md INSTALL-NAS.md "$PKG"/
-          rm -rf "$PKG/kernel/target" "$PKG/kernel/prebuilt/win32-x64"
+          rm -rf "$PKG/kernel/target" "$PKG/kernel/prebuilt/win32-x64" "$PKG/kernel/memo-kernel.linux-x64-gnu.node" "$PKG/kernel/memo-kernel.node"
+          test "$(python3 -c "import json;print(list(json.load(open('$PKG/package.json'))['dependencies']))")" = "['undici']"
           # 包里必须有的三样
           test -f "$PKG/lib/index.js"
           test -f "$PKG/kernel/prebuilt/linux-x64/memo-kernel.linux-x64-gnu.node"
