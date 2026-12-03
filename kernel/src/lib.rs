@@ -53,6 +53,7 @@ pub struct VexusIndex {
 }
 
 fn open_sqlite_readonly(path: &str) -> std::result::Result<Connection, String> {
+    crate::memo_artifact_builder::ensure_sqlite_keepalive(path);
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("open/config DB readonly failed: {}", error))?;
     connection

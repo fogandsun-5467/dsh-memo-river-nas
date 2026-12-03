@@ -139,6 +139,8 @@ fn load_file_tags(connection: &Connection) -> std::result::Result<Vec<FileTag>, 
 }
 
 pub(crate) fn open_readonly(path: &str) -> std::result::Result<Connection, String> {
+    // BUG-0930：只读连接关闭时也会成为“最后一个连接”，先确保 keepalive 常驻。
+    ensure_sqlite_keepalive(path);
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("open/config DB readonly failed: {}", error))?;
     connection
@@ -176,7 +178,7 @@ fn normalized_sqlite_path(db_path: &str) -> String {
 static SQLITE_KEEPALIVES: LazyLock<Mutex<HashMap<String, Connection>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn ensure_sqlite_keepalive(db_path: &str) {
+pub(crate) fn ensure_sqlite_keepalive(db_path: &str) {
     let normalized = normalized_sqlite_path(db_path);
     let mut keepalives = SQLITE_KEEPALIVES.lock().unwrap_or_else(|poison| poison.into_inner());
     if !keepalives.contains_key(&normalized) {
