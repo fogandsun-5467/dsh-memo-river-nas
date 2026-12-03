@@ -183,6 +183,11 @@ pub(crate) fn ensure_sqlite_keepalive(db_path: &str) {
     let mut keepalives = SQLITE_KEEPALIVES.lock().unwrap_or_else(|poison| poison.into_inner());
     if !keepalives.contains_key(&normalized) {
         if let Ok(connection) = open_readwrite_inner(&normalized) {
+            /* 强制 WAL attach（实测）：仅 open 不登记任何锁，SQLite 要到第一条语句才打开
+               -wal/-shm 并持有 READ_LOCK(0)。空闲句柄因此拦不住「最后一个连接 close →
+               checkpoint + truncate」：另一侧未落库的提交会被回卷，主库还会被截短，
+               overflow 页指针越界 ⇒ database disk image is malformed（2026-12-03 实测）。 */
+            let _ = connection.query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0));
             keepalives.insert(normalized, connection);
         }
     }
