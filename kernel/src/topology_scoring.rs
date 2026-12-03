@@ -38,7 +38,6 @@ const RESULT_SCHEMA: &str = "rivermemo-topology-v3-native-result-v1";
 const ALGORITHM_VERSION: &str = "rivermemo.conservative-topology-v2.5-confidence-rrf";
 
 fn open_readonly(path: &str) -> std::result::Result<Connection, String> {
-    crate::memo_artifact_builder::ensure_sqlite_keepalive(path);
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("open readonly SQLite failed: {}", error))?;
     connection
