@@ -134,7 +134,6 @@ fn normalize(vector: &mut [f64]) -> bool {
 }
 
 fn open_readonly(path: &str) -> std::result::Result<Connection, String> {
-    crate::memo_artifact_builder::ensure_sqlite_keepalive(path);
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("open Memo pipeline SQLite failed: {}", error))?;
     connection
