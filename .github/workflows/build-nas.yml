@@ -89,6 +89,7 @@ jobs:
       - name: 组装并打包
         run: |
           set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           PKG=dsh-memo-river
           # setup.mjs 的 npm 会把 @deepseek-ai/dsh 写进 dependencies；必须还原成上游清单，
           # 否则 profile 安装会额外拉一整套 DSH。
