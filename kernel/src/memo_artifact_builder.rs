@@ -139,8 +139,6 @@ fn load_file_tags(connection: &Connection) -> std::result::Result<Vec<FileTag>, 
 }
 
 pub(crate) fn open_readonly(path: &str) -> std::result::Result<Connection, String> {
-    // BUG-0930：只读连接关闭时也会成为“最后一个连接”，先确保 keepalive 常驻。
-    ensure_sqlite_keepalive(path);
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("open/config DB readonly failed: {}", error))?;
     connection
@@ -178,16 +176,11 @@ fn normalized_sqlite_path(db_path: &str) -> String {
 static SQLITE_KEEPALIVES: LazyLock<Mutex<HashMap<String, Connection>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(crate) fn ensure_sqlite_keepalive(db_path: &str) {
+fn ensure_sqlite_keepalive(db_path: &str) {
     let normalized = normalized_sqlite_path(db_path);
     let mut keepalives = SQLITE_KEEPALIVES.lock().unwrap_or_else(|poison| poison.into_inner());
     if !keepalives.contains_key(&normalized) {
         if let Ok(connection) = open_readwrite_inner(&normalized) {
-            /* 强制 WAL attach（实测）：仅 open 不登记任何锁，SQLite 要到第一条语句才打开
-               -wal/-shm 并持有 READ_LOCK(0)。空闲句柄因此拦不住「最后一个连接 close →
-               checkpoint + truncate」：另一侧未落库的提交会被回卷，主库还会被截短，
-               overflow 页指针越界 ⇒ database disk image is malformed（2026-12-03 实测）。 */
-            let _ = connection.query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0));
             keepalives.insert(normalized, connection);
         }
     }
