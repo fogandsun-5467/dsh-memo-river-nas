@@ -20,7 +20,6 @@
   },
   "license": "BSD-3-Clause",
   "dependencies": {
-    "@deepseek-ai/dsh": "^0.2.2-rc.5",
     "undici": "^8.10.2"
   },
   "peerDependencies": {
